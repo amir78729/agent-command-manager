@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-command-manager"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Manage local AI-agent command collections with individual symlinks"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,3 +24,6 @@ Issues = "https://github.com/amir78729/agent-command-manager/issues"
 
 [tool.setuptools.packages.find]
 include = ["agent_command_manager*"]
+
+[tool.setuptools.dynamic]
+version = {attr = "agent_command_manager.__version__"}

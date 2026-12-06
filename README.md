@@ -142,3 +142,39 @@ python3 -m unittest discover -s tests -v
 Tests use temporary directories and do not touch your actual agent setup. This
 first version manages local checkouts only. Remote fetching, version pinning,
 skills conversion, and registries are outside its scope.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, contribution
+requirements, versioning, and maintainer release instructions.
+
+## Releases
+
+ACM uses `MAJOR.MINOR.PATCH` versions. The single version source is
+`agent_command_manager/__init__.py`; package metadata and `acm --version` use
+that value. Increment the patch version for fixes and the minor version for new
+features. Before 1.0, minor releases may include breaking changes; after 1.0,
+breaking changes require a major version increment.
+
+To release, update `__version__` (for example, to `0.2.0`), commit the change,
+and push it to `main`. Then tag that commit with the matching version:
+
+```sh
+git tag -a v0.2.0 -m "Release v0.2.0"
+git push origin v0.2.0
+```
+
+The **Release** GitHub Actions workflow runs the test matrix on macOS and Linux,
+checks that the tag matches the package version, builds a wheel and source
+archive, and verifies the installed CLI version. After these checks pass, it
+creates a GitHub Release with generated notes and attaches both distributions.
+It uses the built-in `GITHUB_TOKEN` with `contents: write` for the publish job;
+no extra secret is required. Only stable `vMAJOR.MINOR.PATCH` tags are accepted.
+The workflow publishes to GitHub Releases; the package is not published to PyPI.
+
+Users can install a specific release with:
+
+```sh
+uv tool install 'git+https://github.com/amir78729/agent-command-manager.git@v0.2.0'
+```
+
+That installation stays pinned to its tag. To switch an existing installation
+to a newer release, run the same command with the new tag and `--force`.

@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Check release version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from agent_command_manager import __version__
+
+          tag = os.environ["RELEASE_TAG"]
+          if not re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", tag):
+              raise SystemExit(f"Expected a stable version tag like v1.2.3; got {tag!r}")
+          if tag != f"v{__version__}":
+              raise SystemExit(f"Tag {tag!r} does not match package version {__version__!r}")
+          PY
+      - name: Build distributions
+        run: |
+          python -m pip install build
+          python -m build
+      - name: Install wheel
+        run: python -m pip install dist/*.whl
+      - name: Check installed version and CLI
+        working-directory: ${{ runner.temp }}
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+          from importlib.metadata import version
+          from agent_command_manager import __version__
+
+          expected = os.environ["RELEASE_TAG"][1:]
+          assert version("agent-command-manager") == __version__ == expected
+          for command in ("acm", "agent_command_manager"):
+              actual = subprocess.check_output([command, "--version"], text=True).strip()
+              assert actual == expected, (command, actual, expected)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          path: dist
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release create "$RELEASE_TAG" dist/* --verify-tag --generate-notes --title "$RELEASE_TAG"
