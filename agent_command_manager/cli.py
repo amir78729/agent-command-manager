@@ -11,7 +11,7 @@ import tempfile
 from . import __version__
 
 
-AGENTS = ("claude", "opencode")
+AGENTS = ("claude", "opencode", "omp")
 
 
 def absolute(path):
@@ -27,6 +27,7 @@ def destinations(home, config):
     return {
         "claude": home / ".claude" / "commands",
         "opencode": config / "opencode" / "commands",
+        "omp": home / ".omp" / "agent" / "commands",
     }
 
 
@@ -216,6 +217,10 @@ def run(args):
                 print(f"Missing collection or commands: {collection}")
                 problems = True
             for target, source in expected.items():
+                if agent == "omp" and source.parent != collection:
+                    print(f"Conflict: omp commands must be top-level Markdown files; subfolders are not scanned: {source}")
+                    problems = True
+                    continue
                 record = {"collection": str(collection), "source": str(source), "target": str(target), "agent": agent}
                 # A dry-run migration virtually replaces the root directory link.
                 virtual = migrated and args.dry_run

@@ -60,10 +60,30 @@ through the links; rerun installation to link newly added commands.
 | --- | --- | --- |
 | `claude` | `~/.claude/commands/` | Markdown custom commands (legacy format, still supported) |
 | `opencode` | `~/.config/opencode/commands/` | Markdown custom commands |
+| `omp` | `~/.omp/agent/commands/` | Markdown custom commands (top-level files only) |
 
 OpenCode honors `XDG_CONFIG_HOME` when set. Sources:
 [OpenCode commands](https://opencode.ai/docs/commands) and
 [Claude Code skills and command compatibility](https://code.claude.com/docs/en/skills).
+
+For OMP, use `--agent omp` with install, status, or uninstall:
+
+```sh
+agent_command_manager install ../my-commands --agent omp --dry-run
+agent_command_manager install ../my-commands --agent omp
+agent_command_manager status ../my-commands --agent omp
+agent_command_manager uninstall ../my-commands --agent omp
+```
+
+OMP's `commands/` directory supports top-level Markdown files only. Nested commands
+are reported as conflicts and are not linked for OMP; other supported commands
+are still processed. OMP supports `description`, `argument-hint`, and `side`
+frontmatter, as well as `$1`, `$@`, and `$ARGUMENTS` placeholders. Files are linked
+unchanged, so agent-specific syntax must already be compatible with OMP. Run
+`/reload-plugins` in OMP after installing new commands. This manager targets the
+default OMP directory under home; it does not follow OMP profile or environment
+directory overrides. See [OMP slash commands](https://omp.sh/docs/slash) and
+[OMP prompt templates and commands](https://omp.sh/docs/prompt-templates#use-a-commands-folder-instead).
 
 Codex and Kiro skills require separate format support and are not installed by
 this version. Agent applications need not be installed to prepare their command

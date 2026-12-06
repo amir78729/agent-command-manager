@@ -25,6 +25,7 @@ class CommandManagerTests(unittest.TestCase):
         self.source.write_text("---\ndescription: Review changes\n---\nReview $ARGUMENTS\n")
         self.claude = self.home / ".claude/commands"
         self.opencode = self.home / ".config/opencode/commands"
+        self.omp = self.home / ".omp/agent/commands"
         self.state = self.home / ".local/state/agent-command-manager"
 
     def call(self, action, *options, source=None, agents=("claude", "opencode")):
@@ -65,6 +66,66 @@ class CommandManagerTests(unittest.TestCase):
         self.assertFalse((self.claude / "team/audit.md").exists())
         self.assertTrue((self.claude / "notes.md").is_symlink())
         self.assertEqual(len(self.records()), 2)
+
+    def test_omp_install_status_and_uninstall_alongside_other_agents(self):
+        agents = ("claude", "opencode", "omp")
+        self.assertEqual(self.call("install", agents=agents)[0], 0)
+        target = self.omp / "review.md"
+        self.assertTrue(target.is_symlink())
+        self.assertEqual(os.readlink(target), str(self.source))
+        self.assertEqual(target.read_text(), self.source.read_text())
+        self.assertEqual(self.call("status", agents=("omp",))[0], 0)
+        self.assertEqual(self.call("install", agents=("omp",))[0], 0)
+        self.assertEqual(len(self.records()), 3)
+        self.assertEqual(self.call("uninstall", agents=("omp",))[0], 0)
+        self.assertFalse(target.is_symlink())
+        self.assertTrue(self.source.is_file())
+        self.assertTrue((self.claude / "review.md").is_symlink())
+        self.assertTrue((self.opencode / "review.md").is_symlink())
+        self.assertEqual(len(self.records()), 2)
+
+    def test_omp_dry_runs_and_status_do_not_create_home(self):
+        self.assertEqual(self.call("install", "--dry-run", agents=("omp",))[0], 0)
+        self.assertEqual(self.call("status", agents=("omp",))[0], 1)
+        self.assertEqual(self.call("uninstall", "--dry-run", agents=("omp",))[0], 0)
+        self.assertFalse(self.home.exists())
+
+    def test_omp_nested_commands_report_conflicts_without_blocking_other_agents(self):
+        nested = self.commands / "team/audit.md"
+        nested.parent.mkdir()
+        nested.write_text("Audit")
+        agents = ("opencode", "omp")
+        result, output = self.call("install", agents=agents)
+        self.assertEqual(result, 1, output)
+        self.assertIn("subfolders are not scanned", output)
+        self.assertTrue((self.opencode / "team/audit.md").is_symlink())
+        self.assertTrue((self.omp / "review.md").is_symlink())
+        self.assertFalse((self.omp / "team").exists())
+        self.assertEqual(self.call("status", agents=("omp",))[0], 1)
+        self.assertEqual(self.call("uninstall", agents=("omp",))[0], 0)
+        self.assertTrue(nested.is_file())
+
+    def test_omp_uninstall_preserves_replaced_command(self):
+        self.assertEqual(self.call("install", agents=("omp",))[0], 0)
+        target = self.omp / "review.md"
+        target.unlink()
+        target.write_text("User replacement")
+        result, output = self.call("uninstall", agents=("omp",))
+        self.assertEqual(result, 1, output)
+        self.assertEqual(target.read_text(), "User replacement")
+        self.assertEqual(len(self.records()), 1)
+
+    def test_omp_uses_home_with_xdg_config_set(self):
+        config, state = self.root / "xdg config", self.root / "xdg state"
+        env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(config), XDG_STATE_HOME=str(state))
+        result = subprocess.run(
+            [sys.executable, "-m", "agent_command_manager", "install", str(self.repo), "--agent", "omp"],
+            env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.omp / "review.md").is_symlink())
+        self.assertTrue((state / "agent-command-manager/links.json").exists())
+        self.assertFalse(config.exists())
 
     def test_conflicting_files_and_links_are_preserved(self):
         self.claude.mkdir(parents=True)
